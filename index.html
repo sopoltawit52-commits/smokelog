@@ -771,6 +771,74 @@
       color: #b45309;
     }
 
+    .pill-ok {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: var(--ok-soft);
+      color: #15803d;
+      white-space: nowrap;
+    }
+
+    .pill-muted {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      background: #e2e8f0;
+      color: #64748b;
+      white-space: nowrap;
+    }
+
+    .store-compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .store-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 13px;
+      background: var(--surface-alt);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .store-card.cheapest {
+      border-color: #86efac;
+      background: #f0fdf4;
+    }
+
+    .store-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+
+    .store-card-meta {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .fifo-detail {
+      font-size: 0.78rem;
+      color: #0f766e;
+      margin-top: 2px;
+      display: block;
+    }
+
     .pill-brand {
       display: inline-flex;
       align-items: center;
@@ -1377,7 +1445,11 @@
               <label for="brandPacks">จำนวนซองที่มีตอนเริ่มต้น</label>
               <input type="number" id="brandPacks" value="1" min="0" step="1" required />
             </div>
-            <div class="form-group full">
+            <div class="form-group">
+              <label for="brandStore">ร้านที่ซื้อเริ่มต้น (ไม่บังคับ)</label>
+              <input type="text" id="brandStore" list="storeList" placeholder="เช่น 7-Eleven, ร้านแถวบ้าน" maxlength="60" />
+            </div>
+            <div class="form-group">
               <label>สีประจำยี่ห้อ</label>
               <div class="color-swatches" id="brandColorSwatches"></div>
             </div>
@@ -1393,10 +1465,35 @@
         <div class="card-header">
           <div>
             <h2 class="card-title">คลังบุหรี่ของคุณ</h2>
-            <p class="card-desc">กดเติมซอง แก้ไขราคา/ยอดคงเหลือ หรือลบยี่ห้อได้จากที่นี่</p>
+            <p class="card-desc">ตัดต้นทุนอัตโนมัติแบบ FIFO (ซองเก่าหมดก่อนค่อยขึ้นราคาซองใหม่) กด “+ ซื้อเพิ่ม” เพื่อบันทึกราคาและชื่อร้าน</p>
           </div>
         </div>
         <div id="inventoryListArea"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">ประวัติการซื้อ & เปรียบเทียบราคาร้าน</h2>
+            <p class="card-desc">ดูว่าแต่ละร้านขายเท่าไหร่ ร้านไหนถูกสุด และเหลือล็อตละกี่มวน</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="exportPurchasesCsvBtn" type="button">⬇ ส่งออก CSV ซื้อ</button>
+        </div>
+
+        <div class="filter-bar">
+          <select id="filterPurchaseBrand" title="กรองประวัติการซื้อตามยี่ห้อ">
+            <option value="">ทุกยี่ห้อ</option>
+          </select>
+        </div>
+
+        <div class="summary-strip" id="purchaseSummaryStrip">
+          <span>ซื้อ <strong>0</strong> ครั้ง</span>
+          <span>รวม <strong>0</strong> ซอง</span>
+          <span>จ่ายจริง <strong>฿0.00</strong></span>
+        </div>
+
+        <div id="storeCompareArea"></div>
+        <div id="purchaseTableArea"></div>
       </section>
     </main>
 
@@ -1593,6 +1690,64 @@
     </div>
   </div>
 
+  <!-- Datalist for store names autocomplete -->
+  <datalist id="storeList"></datalist>
+
+  <!-- Purchase / Restock Modal (FIFO Lot) -->
+  <div class="modal-backdrop" id="purchaseModal" role="dialog" aria-modal="true" aria-labelledby="purchaseModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="purchaseModalTitle">🛒 บันทึกการซื้อ / เติมซอง (ล็อต FIFO)</h3>
+        <button class="icon-btn" type="button" data-close-modal="purchaseModal" aria-label="ปิด">✕</button>
+      </div>
+      <form id="purchaseForm">
+        <input type="hidden" id="purchaseId" />
+        <input type="hidden" id="purchaseBrandId" />
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="purchaseBrandDisplay">ยี่ห้อ</label>
+            <input type="text" id="purchaseBrandDisplay" disabled style="background:var(--surface-alt);font-weight:700;" />
+          </div>
+          <div class="form-group">
+            <label for="purchaseStore">ชื่อร้าน (ไม่บังคับ)</label>
+            <input type="text" id="purchaseStore" list="storeList" placeholder="เช่น 7-Eleven, ร้านชำ" maxlength="60" />
+          </div>
+          <div class="form-group">
+            <label for="purchaseDate">วันที่ซื้อ</label>
+            <input type="date" id="purchaseDate" required />
+          </div>
+          <div class="form-group">
+            <label for="purchasePrice">ราคาต่อซองรอบนี้ (บาท)</label>
+            <input type="number" id="purchasePrice" min="0" step="0.5" required />
+          </div>
+          <div class="form-group">
+            <label for="purchasePacks">จำนวนซองที่ซื้อ</label>
+            <input type="number" id="purchasePacks" value="1" min="1" step="1" required />
+          </div>
+          <div class="form-group">
+            <label for="purchasePerPack">จำนวนมวนต่อซอง</label>
+            <input type="number" id="purchasePerPack" value="20" min="1" max="100" required />
+          </div>
+          <div class="form-group" id="purchaseRemainingGroup" style="display:none;">
+            <label for="purchaseRemaining">คงเหลือในล็อต (มวน)</label>
+            <input type="number" id="purchaseRemaining" min="0" step="1" />
+          </div>
+          <div class="form-group full">
+            <label for="purchaseNote">หมายเหตุ (ไม่บังคับ)</label>
+            <input type="text" id="purchaseNote" placeholder="เช่น ซื้อคู่ถูกกว่า, ราคาปรับขึ้น" maxlength="120" />
+          </div>
+        </div>
+        <div class="log-summary-bar" id="purchasePreviewBar" style="margin-top:12px;">
+          <span>ยอดจ่ายรวม: <strong>฿0.00</strong></span>
+        </div>
+        <div class="btn-row" style="justify-content: flex-end; margin-top: 12px;">
+          <button type="button" class="btn btn-secondary" data-close-modal="purchaseModal">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary" id="purchaseSubmitBtn">บันทึกการซื้อเข้าคลัง</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Edit Log Modal -->
   <div class="modal-backdrop" id="editLogModal" role="dialog" aria-modal="true" aria-labelledby="editLogTitle">
     <div class="modal">
@@ -1647,7 +1802,8 @@
 
       let state = {
         brands: [],
-        logs: []
+        logs: [],
+        purchases: []
       };
 
       let settings = {
@@ -1754,6 +1910,7 @@
             const parsed = JSON.parse(raw);
             state.brands = Array.isArray(parsed.brands) ? parsed.brands : [];
             state.logs = Array.isArray(parsed.logs) ? parsed.logs : [];
+            state.purchases = Array.isArray(parsed.purchases) ? parsed.purchases : [];
           }
         } catch (err) {
           console.error('loadLocal error', err);
@@ -1830,7 +1987,8 @@
             body: JSON.stringify({
               action: 'syncAll',
               brands: state.brands,
-              logs: state.logs
+              logs: state.logs,
+              purchases: state.purchases
             })
           });
           const data = await res.json();
@@ -1859,6 +2017,9 @@
 
           state.brands = Array.isArray(data.brands) ? data.brands : [];
           state.logs = Array.isArray(data.logs) ? data.logs : [];
+          if (Array.isArray(data.purchases)) {
+            state.purchases = data.purchases;
+          }
           if (!getBrand(selectedBrandId)) {
             selectedBrandId = state.brands[0]?.id || '';
           }
@@ -1872,6 +2033,167 @@
           setSyncPill('error', 'ดึงข้อมูลไม่สำเร็จ');
           if (!silent) showToast(`ดึงข้อมูลไม่สำเร็จ: ${err.message}`, 'error');
         }
+      }
+
+      // ---------- FIFO Purchase Lots Helpers ----------
+      function getBrandLotsAsc(brandId) {
+        return state.purchases
+          .filter(p => p.brandId === brandId)
+          .sort((a, b) => new Date(a.date) - new Date(b.date));
+      }
+
+      function getLotUnitCost(lot) {
+        const pp = Number(lot.perPack) || 20;
+        return (Number(lot.pricePerPack) || 0) / pp;
+      }
+
+      function recomputeBrandFromLots(brand) {
+        if (!brand) return;
+        const lots = getBrandLotsAsc(brand.id);
+        if (lots.length === 0) return;
+        brand.totalOwned = lots.reduce((s, p) => s + (Number(p.qtyTotal) || 0), 0);
+        brand.remaining = lots.reduce((s, p) => s + (Number(p.qtyRemaining) || 0), 0);
+        // Update default pricePerPack to the next active lot (or latest lot) so UI always stays meaningful
+        const active = lots.find(p => (Number(p.qtyRemaining) || 0) > 0) || lots[lots.length - 1];
+        if (active && Number(active.pricePerPack) > 0) {
+          brand.pricePerPack = Number(active.pricePerPack);
+        }
+      }
+
+      function ensureOpeningLotForBrand(brand, beforeTimeMs) {
+        if (!brand) return;
+        const existingLots = getBrandLotsAsc(brand.id);
+        const rem = Number(brand.remaining) || 0;
+        if (existingLots.length === 0 && rem > 0) {
+          const pp = Number(brand.perPack) || 20;
+          const ppp = Number(brand.pricePerPack) || 0;
+          const packs = Number((rem / pp).toFixed(2));
+          state.purchases.push({
+            id: uid('pur'),
+            date: new Date((beforeTimeMs || Date.now()) - 1000).toISOString(),
+            brandId: brand.id,
+            brandName: brand.name,
+            store: 'สต็อกเดิม',
+            packs,
+            perPack: pp,
+            qtyTotal: rem,
+            qtyRemaining: rem,
+            pricePerPack: ppp,
+            totalPaid: Number((packs * ppp).toFixed(2)),
+            note: 'ยกยอดคงเหลือเดิมก่อนเปิดระบบล็อต FIFO'
+          });
+        }
+      }
+
+      function previewFifoCost(brand, qty) {
+        const q = Math.max(1, Number(qty) || 1);
+        if (!brand) return { totalCost: 0, breakdown: [], remainingAfter: 0, nextUnitCost: 0, nextStore: '' };
+
+        const lots = getBrandLotsAsc(brand.id).filter(p => (Number(p.qtyRemaining) || 0) > 0);
+        if (lots.length === 0) {
+          const uc = pricePerStick(brand);
+          return {
+            totalCost: uc * q,
+            breakdown: [{ store: '', unitCost: uc, qty: q }],
+            remainingAfter: (Number(brand.remaining) || 0) - q,
+            nextUnitCost: uc,
+            nextStore: ''
+          };
+        }
+
+        let need = q;
+        let totalCost = 0;
+        const breakdown = [];
+        for (const lot of lots) {
+          if (need <= 0) break;
+          const avail = Number(lot.qtyRemaining) || 0;
+          const take = Math.min(avail, need);
+          const uc = getLotUnitCost(lot);
+          totalCost += take * uc;
+          breakdown.push({ store: lot.store || 'ไม่ระบุร้าน', unitCost: uc, qty: take });
+          need -= take;
+        }
+        // If smoking exceeds available stock across lots, price remaining at latest lot price
+        if (need > 0) {
+          const allLots = getBrandLotsAsc(brand.id);
+          const fallbackLot = allLots[allLots.length - 1];
+          const uc = fallbackLot ? getLotUnitCost(fallbackLot) : pricePerStick(brand);
+          totalCost += need * uc;
+          breakdown.push({ store: fallbackLot?.store || 'เกินสต็อก', unitCost: uc, qty: need });
+        }
+
+        const totalRem = lots.reduce((s, p) => s + (Number(p.qtyRemaining) || 0), 0);
+        return {
+          totalCost,
+          breakdown,
+          remainingAfter: totalRem - q,
+          nextUnitCost: getLotUnitCost(lots[0]),
+          nextStore: lots[0].store || ''
+        };
+      }
+
+      function consumeFifo(brand, qty) {
+        const q = Math.max(1, Number(qty) || 1);
+        const lots = getBrandLotsAsc(brand.id);
+        if (lots.length === 0) {
+          const cost = pricePerStick(brand) * q;
+          brand.remaining = Math.max(0, (Number(brand.remaining) || 0) - q);
+          return Number(cost.toFixed(2));
+        }
+
+        let need = q;
+        let totalCost = 0;
+        for (const lot of lots) {
+          if (need <= 0) break;
+          const avail = Number(lot.qtyRemaining) || 0;
+          if (avail <= 0) continue;
+          const take = Math.min(avail, need);
+          totalCost += take * getLotUnitCost(lot);
+          lot.qtyRemaining = avail - take;
+          need -= take;
+        }
+        if (need > 0) {
+          const fallbackLot = lots[lots.length - 1];
+          const uc = fallbackLot ? getLotUnitCost(fallbackLot) : pricePerStick(brand);
+          totalCost += need * uc;
+        }
+        recomputeBrandFromLots(brand);
+        return Number(totalCost.toFixed(2));
+      }
+
+      function restoreLifo(brand, qty) {
+        const q = Math.max(1, Number(qty) || 1);
+        const lots = getBrandLotsAsc(brand.id);
+        if (lots.length === 0) {
+          brand.remaining = (Number(brand.remaining) || 0) + q;
+          return;
+        }
+
+        let left = q;
+        // Restore newest partially used lots first
+        for (let i = lots.length - 1; i >= 0 && left > 0; i--) {
+          const lot = lots[i];
+          const used = Math.max(0, (Number(lot.qtyTotal) || 0) - (Number(lot.qtyRemaining) || 0));
+          if (used <= 0) continue;
+          const putBack = Math.min(used, left);
+          lot.qtyRemaining = (Number(lot.qtyRemaining) || 0) + putBack;
+          left -= putBack;
+        }
+        // If still leftover (e.g. old logs before lots existed), add to newest lot
+        if (left > 0) {
+          const newest = lots[lots.length - 1];
+          newest.qtyRemaining = (Number(newest.qtyRemaining) || 0) + left;
+          newest.qtyTotal = Math.max(Number(newest.qtyTotal) || 0, Number(newest.qtyRemaining));
+        }
+        recomputeBrandFromLots(brand);
+      }
+
+      function updateStoreDatalist() {
+        const stores = new Set();
+        state.purchases.forEach(p => {
+          if (p.store && p.store.trim() && p.store !== 'สต็อกเดิม') stores.add(p.store.trim());
+        });
+        $('storeList').innerHTML = [...stores].sort().map(s => `<option value="${escapeHtml(s)}"></option>`).join('');
       }
 
       // ---------- Sorting & Intervals ----------
@@ -1992,7 +2314,7 @@
 
         $('submitLogBtn').disabled = false;
         area.innerHTML = `<div class="brand-picker">${state.brands.map(b => {
-          const pps = pricePerStick(b);
+          const fifo = previewFifoCost(b, 1);
           const low = (Number(b.remaining) || 0) <= 5;
           return `
             <button type="button" class="brand-chip ${b.id === selectedBrandId ? 'selected' : ''}" style="--chip-color: ${escapeHtml(b.color)}" data-brand-id="${escapeHtml(b.id)}">
@@ -2001,7 +2323,7 @@
                 <span>${escapeHtml(b.name)}</span>
               </div>
               <div class="brand-chip-meta">
-                <span>${formatMoney(pps)}/มวน</span>
+                <span>${formatMoney(fifo.nextUnitCost)}/มวน${fifo.nextStore ? ` · ${escapeHtml(fifo.nextStore)}` : ''}</span>
                 <span class="${low ? 'low-badge' : ''}">เหลือ ${b.remaining} มวน</span>
               </div>
             </button>`;
@@ -2025,11 +2347,19 @@
           return;
         }
         const qty = Math.max(1, parseInt($('logQty').value, 10) || 1);
-        const cost = pricePerStick(brand) * qty;
-        const after = (Number(brand.remaining) || 0) - qty;
+        const fifo = previewFifoCost(brand, qty);
+        let detail = '';
+        if (fifo.breakdown.length > 1) {
+          detail = `<span class="fifo-detail">ตัดข้ามล็อต (FIFO): ${fifo.breakdown.map(x => `${x.qty} มวน @ ${formatMoney(x.unitCost)}${x.store ? ` (${escapeHtml(x.store)})` : ''}`).join(' + ')}</span>`;
+        } else if (fifo.breakdown.length === 1 && fifo.breakdown[0].store) {
+          detail = `<span class="fifo-detail">ล็อต FIFO: ${escapeHtml(fifo.breakdown[0].store)} (${formatMoney(fifo.breakdown[0].unitCost)}/มวน)</span>`;
+        }
         bar.innerHTML = `
-          <span>ยี่ห้อ: <strong>${escapeHtml(brand.name)}</strong> · ค่าใช้จ่าย: <strong>${formatMoney(cost)}</strong></span>
-          <span>คงเหลือหลังบันทึก: <strong style="color:${after < 0 ? '#dc2626' : '#0f766e'}">${after} มวน</strong></span>`;
+          <div>
+            <span>ยี่ห้อ: <strong>${escapeHtml(brand.name)}</strong> · ค่าใช้จ่าย: <strong>${formatMoney(fifo.totalCost)}</strong></span>
+            ${detail}
+          </div>
+          <span>คงเหลือหลังบันทึก: <strong style="color:${fifo.remainingAfter < 0 ? '#dc2626' : '#0f766e'}">${fifo.remainingAfter} มวน</strong></span>`;
       }
 
       function renderRecentLogs() {
@@ -2086,8 +2416,19 @@
           const total = Math.max(1, Number(b.totalOwned) || pp);
           const rem = Number(b.remaining) || 0;
           const pct = Math.max(0, Math.min(100, (rem / total) * 100));
-          const pps = pricePerStick(b);
+          const lots = getBrandLotsAsc(b.id);
+          const activeLots = lots.filter(p => (Number(p.qtyRemaining) || 0) > 0);
+          const fifo = previewFifoCost(b, 1);
           const low = rem <= 5;
+          let priceRangeText = `${formatMoney(b.pricePerPack)} / ซอง (${pp} มวน)`;
+          if (lots.length > 0) {
+            const prices = lots.map(p => Number(p.pricePerPack) || 0);
+            const minP = Math.min(...prices);
+            const maxP = Math.max(...prices);
+            priceRangeText = minP !== maxP
+              ? `ช่วงราคา ฿${minP.toLocaleString('th-TH')}–฿${maxP.toLocaleString('th-TH')} / ซอง · ${activeLots.length} ล็อตคงเหลือ`
+              : `${formatMoney(minP)} / ซอง (${pp} มวน) · ${activeLots.length} ล็อตคงเหลือ`;
+          }
           return `
             <div class="inv-card">
               <div class="inv-top">
@@ -2096,7 +2437,10 @@
                     <span class="brand-dot" style="background:${escapeHtml(b.color)}"></span>
                     <span>${escapeHtml(b.name)}</span>
                   </div>
-                  <div class="inv-price">${formatMoney(b.pricePerPack)} / ซอง (${pp} มวน) · เฉลี่ย ${formatMoney(pps)}/มวน</div>
+                  <div class="inv-price">${priceRangeText}</div>
+                  <div class="inv-price" style="color:var(--primary);font-weight:600;">
+                    มวนถัดไป (FIFO): ${formatMoney(fifo.nextUnitCost)}/มวน${fifo.nextStore ? ` · ${escapeHtml(fifo.nextStore)}` : ''}
+                  </div>
                 </div>
                 ${low ? `<span class="pill-gap short">ใกล้หมด</span>` : ''}
               </div>
@@ -2110,7 +2454,7 @@
                 </div>
               </div>
               <div class="inv-actions">
-                <button type="button" class="btn btn-primary btn-sm" data-restock="${escapeHtml(b.id)}">+ เติม 1 ซอง (+${pp})</button>
+                <button type="button" class="btn btn-primary btn-sm" data-restock="${escapeHtml(b.id)}">🛒 ซื้อเพิ่ม / เติมซอง</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-edit-brand="${escapeHtml(b.id)}">แก้ไข</button>
                 <button type="button" class="btn btn-danger btn-sm" data-del-brand="${escapeHtml(b.id)}">ลบ</button>
               </div>
@@ -2118,13 +2462,158 @@
         }).join('')}</div>`;
 
         area.querySelectorAll('[data-restock]').forEach(btn => {
-          btn.addEventListener('click', () => restockBrand(btn.dataset.restock, 1));
+          btn.addEventListener('click', () => openPurchaseModal(btn.dataset.restock));
         });
         area.querySelectorAll('[data-edit-brand]').forEach(btn => {
           btn.addEventListener('click', () => openEditBrand(btn.dataset.editBrand));
         });
         area.querySelectorAll('[data-del-brand]').forEach(btn => {
           btn.addEventListener('click', () => deleteBrand(btn.dataset.delBrand));
+        });
+
+        renderPurchases();
+      }
+
+      function renderPurchases() {
+        updateStoreDatalist();
+        const sel = $('filterPurchaseBrand');
+        const cur = sel.value;
+        sel.innerHTML = `<option value="">ทุกยี่ห้อ</option>` +
+          state.brands.map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('');
+        if (cur && state.brands.some(b => b.id === cur)) {
+          sel.value = cur;
+        }
+
+        const fBrand = sel.value;
+        const rows = [...state.purchases]
+          .filter(p => !fBrand || p.brandId === fBrand)
+          .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        const totalPacks = rows.reduce((s, p) => s + (Number(p.packs) || 0), 0);
+        const totalPaid = rows.reduce((s, p) => s + (Number(p.totalPaid) || 0), 0);
+        const avgPack = totalPacks > 0 ? totalPaid / totalPacks : 0;
+
+        $('purchaseSummaryStrip').innerHTML = `
+          <span>ซื้อ <strong>${rows.length}</strong> ครั้ง</span>
+          <span>รวม <strong>${totalPacks % 1 === 0 ? totalPacks : totalPacks.toFixed(1)}</strong> ซอง</span>
+          <span>จ่ายจริง <strong>${formatMoney(totalPaid)}</strong></span>
+          <span>เฉลี่ย <strong>${formatMoney(avgPack)}</strong>/ซอง</span>`;
+
+        // Store comparison cards (exclude opening balance label from "cheapest store" competition if real stores exist)
+        const cmpArea = $('storeCompareArea');
+        const storeMap = new Map();
+        for (const p of rows) {
+          const stName = (p.store || '').trim() || 'ไม่ระบุร้าน';
+          const key = `${p.brandId}__${stName}`;
+          const prev = storeMap.get(key) || {
+            brandId: p.brandId,
+            brandName: p.brandName,
+            store: stName,
+            min: Infinity,
+            max: -Infinity,
+            sumPrice: 0,
+            count: 0,
+            packs: 0
+          };
+          const pr = Number(p.pricePerPack) || 0;
+          prev.min = Math.min(prev.min, pr);
+          prev.max = Math.max(prev.max, pr);
+          prev.sumPrice += pr;
+          prev.count += 1;
+          prev.packs += Number(p.packs) || 0;
+          storeMap.set(key, prev);
+        }
+
+        if (storeMap.size > 0) {
+          const items = [...storeMap.values()];
+          const minByBrand = new Map();
+          items.forEach(it => {
+            if (it.store === 'สต็อกเดิม') return;
+            const prevMin = minByBrand.get(it.brandId);
+            if (prevMin === undefined || it.min < prevMin) minByBrand.set(it.brandId, it.min);
+          });
+          cmpArea.innerHTML = `<div class="store-compare-grid">${items.sort((a, b) => a.brandName.localeCompare(b.brandName) || a.min - b.min).map(it => {
+            const isBest = it.store !== 'สต็อกเดิม' && minByBrand.get(it.brandId) === it.min &&
+              items.filter(x => x.brandId === it.brandId && x.store !== 'สต็อกเดิม').length > 1;
+            const avg = it.sumPrice / it.count;
+            const rangeStr = it.min !== it.max ? `฿${it.min}–฿${it.max}` : formatMoney(it.min);
+            return `
+              <div class="store-card ${isBest ? 'cheapest' : ''}">
+                <div class="store-card-top">
+                  <span>🏪 ${escapeHtml(it.store)}</span>
+                  ${isBest ? `<span class="pill-ok">ถูกสุด</span>` : ''}
+                </div>
+                <div style="font-size:0.82rem;font-weight:600;color:var(--primary);">${escapeHtml(it.brandName)}</div>
+                <div style="font-size:1rem;font-weight:700;">${rangeStr} / ซอง</div>
+                <div class="store-card-meta">ซื้อ ${it.count} ครั้ง (${it.packs % 1 === 0 ? it.packs : it.packs.toFixed(1)} ซอง) · เฉลี่ย ${formatMoney(avg)}</div>
+              </div>`;
+          }).join('')}</div>`;
+        } else {
+          cmpArea.innerHTML = '';
+        }
+
+        const tArea = $('purchaseTableArea');
+        if (rows.length === 0) {
+          tArea.innerHTML = `<div class="empty-state" style="padding:18px;"><p style="margin:0;">ยังไม่มีประวัติการซื้อแยกตามร้าน กดปุ่ม <strong>“🛒 ซื้อเพิ่ม / เติมซอง”</strong> บนการ์ดยี่ห้อด้านบนเพื่อเริ่มเก็บราคาแต่ละร้านครับ</p></div>`;
+          return;
+        }
+
+        tArea.innerHTML = `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>วันที่ซื้อ</th>
+                  <th>ยี่ห้อ</th>
+                  <th>ร้าน</th>
+                  <th>จำนวน</th>
+                  <th>ราคา/ซอง</th>
+                  <th>จ่ายรวม</th>
+                  <th>คงเหลือล็อต</th>
+                  <th>หมายเหตุ</th>
+                  <th style="text-align:right;">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map(p => {
+                  const d = new Date(p.date);
+                  const b = getBrand(p.brandId);
+                  const color = b?.color || '#0f766e';
+                  const rem = Number(p.qtyRemaining) || 0;
+                  const tot = Number(p.qtyTotal) || 0;
+                  return `
+                    <tr>
+                      <td style="white-space:nowrap;">${formatThaiDateShort(d)}</td>
+                      <td>
+                        <span class="pill-brand"><span class="brand-dot" style="background:${escapeHtml(color)}"></span>${escapeHtml(p.brandName)}</span>
+                      </td>
+                      <td>${escapeHtml(p.store || '-')}</td>
+                      <td style="white-space:nowrap;">${p.packs % 1 === 0 ? p.packs : p.packs.toFixed(1)} ซอง (${tot} มวน)</td>
+                      <td>${formatMoney(p.pricePerPack)}</td>
+                      <td>${formatMoney(p.totalPaid)}</td>
+                      <td>
+                        ${rem > 0
+                          ? `<span class="pill-ok">เหลือ ${rem}/${tot}</span>`
+                          : `<span class="pill-muted">หมดแล้ว</span>`}
+                      </td>
+                      <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.note || '-')}</td>
+                      <td>
+                        <div class="td-actions">
+                          <button type="button" class="btn btn-secondary btn-xs" data-edit-pur="${escapeHtml(p.id)}">แก้</button>
+                          <button type="button" class="btn btn-danger btn-xs" data-del-pur="${escapeHtml(p.id)}">ลบ</button>
+                        </div>
+                      </td>
+                    </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>`;
+
+        tArea.querySelectorAll('[data-edit-pur]').forEach(btn => {
+          btn.addEventListener('click', () => openEditPurchaseModal(btn.dataset.editPur));
+        });
+        tArea.querySelectorAll('[data-del-pur]').forEach(btn => {
+          btn.addEventListener('click', () => deletePurchase(btn.dataset.delPur));
         });
       }
 
@@ -2403,7 +2892,7 @@
         const qty = Math.max(1, parseInt($('logQty').value, 10) || 1);
         const note = $('logNote').value.trim();
         const ts = combineLocalDateTime(dateStr, timeStr);
-        const cost = Number((pricePerStick(brand) * qty).toFixed(2));
+        const cost = consumeFifo(brand, qty);
 
         const log = {
           id: uid('log'),
@@ -2416,14 +2905,13 @@
         };
 
         state.logs.push(log);
-        brand.remaining = Math.max(0, (Number(brand.remaining) || 0) - qty);
         saveLocal();
 
         $('logQty').value = '1';
         $('logNote').value = '';
         setNowInputs();
         renderAll();
-        showToast(`บันทึก ${brand.name} ×${qty} เวลา ${timeStr} น. แล้ว`, 'success');
+        showToast(`บันทึก ${brand.name} ×${qty} (${formatMoney(cost)}) เวลา ${timeStr} น. แล้ว`, 'success');
       }
 
       function deleteLog(logId) {
@@ -2434,7 +2922,7 @@
 
         const brand = getBrand(log.brandId);
         if (brand) {
-          brand.remaining = (Number(brand.remaining) || 0) + (Number(log.qty) || 1);
+          restoreLifo(brand, Number(log.qty) || 1);
         }
         state.logs.splice(idx, 1);
         saveLocal();
@@ -2466,24 +2954,27 @@
         const log = state.logs.find(l => l.id === $('editLogId').value);
         if (!log) return;
 
-        // Restore old stock
+        // Restore old stock (LIFO into lots)
         const oldBrand = getBrand(log.brandId);
         if (oldBrand) {
-          oldBrand.remaining = (Number(oldBrand.remaining) || 0) + (Number(log.qty) || 1);
+          restoreLifo(oldBrand, Number(log.qty) || 1);
         }
 
         const newBrand = getBrand($('editLogBrand').value);
         const newQty = Math.max(1, parseInt($('editLogQty').value, 10) || 1);
         const newDate = combineLocalDateTime($('editLogDate').value, $('editLogTime').value);
+        const manualCost = Number($('editLogCost').value) || 0;
 
         log.timestamp = newDate.toISOString();
         if (newBrand) {
+          const fifoCost = consumeFifo(newBrand, newQty);
           log.brandId = newBrand.id;
           log.brandName = newBrand.name;
-          newBrand.remaining = Math.max(0, (Number(newBrand.remaining) || 0) - newQty);
+          log.cost = (newBrand.id !== oldBrand?.id || newQty !== Number(log.qty)) ? fifoCost : manualCost;
+        } else {
+          log.cost = manualCost;
         }
         log.qty = newQty;
-        log.cost = Number($('editLogCost').value) || 0;
         log.note = $('editLogNote').value.trim();
 
         saveLocal();
@@ -2498,13 +2989,15 @@
         const pricePerPack = Number($('brandPrice').value);
         const perPack = Math.max(1, parseInt($('brandPerPack').value, 10) || 20);
         const packs = Math.max(0, parseInt($('brandPacks').value, 10) || 0);
+        const store = $('brandStore').value.trim();
         if (!name) return;
 
+        const ppp = Number.isFinite(pricePerPack) ? pricePerPack : 0;
         const totalSticks = perPack * packs;
         const brand = {
           id: uid('br'),
           name,
-          pricePerPack: Number.isFinite(pricePerPack) ? pricePerPack : 0,
+          pricePerPack: ppp,
           perPack,
           totalOwned: totalSticks,
           remaining: totalSticks,
@@ -2512,6 +3005,22 @@
         };
 
         state.brands.push(brand);
+        if (packs > 0) {
+          state.purchases.push({
+            id: uid('pur'),
+            date: new Date().toISOString(),
+            brandId: brand.id,
+            brandName: brand.name,
+            store,
+            packs,
+            perPack,
+            qtyTotal: totalSticks,
+            qtyRemaining: totalSticks,
+            pricePerPack: ppp,
+            totalPaid: Number((packs * ppp).toFixed(2)),
+            note: 'สต็อกเริ่มต้น'
+          });
+        }
         selectedBrandId = brand.id;
         saveLocal();
         $('brandForm').reset();
@@ -2521,15 +3030,139 @@
         showToast(`เพิ่มยี่ห้อ "${brand.name}" เข้าคลังแล้ว`, 'success');
       }
 
-      function restockBrand(brandId, packs = 1) {
+      function updatePurchasePreview() {
+        const packs = Math.max(0, Number($('purchasePacks').value) || 0);
+        const perPack = Math.max(1, parseInt($('purchasePerPack').value, 10) || 20);
+        const price = Math.max(0, Number($('purchasePrice').value) || 0);
+        const totalPaid = packs * price;
+        const totalSticks = packs * perPack;
+        const perStick = price / perPack;
+        $('purchasePreviewBar').innerHTML = `
+          <span>ยอดจ่ายรวม: <strong>${formatMoney(totalPaid)}</strong> (${totalSticks} มวน)</span>
+          <span>เฉลี่ย: <strong>${formatMoney(perStick)}/มวน</strong></span>`;
+      }
+
+      function openPurchaseModal(brandId) {
         const brand = getBrand(brandId);
         if (!brand) return;
-        const add = (Number(brand.perPack) || 20) * packs;
-        brand.totalOwned = (Number(brand.totalOwned) || 0) + add;
-        brand.remaining = (Number(brand.remaining) || 0) + add;
+        const lots = getBrandLotsAsc(brandId);
+        const lastLot = lots[lots.length - 1];
+        $('purchaseModalTitle').textContent = '🛒 บันทึกการซื้อ / เติมซอง (ล็อต FIFO)';
+        $('purchaseSubmitBtn').textContent = 'บันทึกการซื้อเข้าคลัง';
+        $('purchaseId').value = '';
+        $('purchaseBrandId').value = brand.id;
+        $('purchaseBrandDisplay').value = brand.name;
+        $('purchaseStore').value = lastLot && lastLot.store !== 'สต็อกเดิม' ? lastLot.store : '';
+        $('purchaseDate').value = toLocalDateInput(new Date());
+        $('purchasePrice').value = lastLot ? lastLot.pricePerPack : brand.pricePerPack;
+        $('purchasePacks').value = '1';
+        $('purchasePerPack').value = brand.perPack || 20;
+        $('purchaseNote').value = '';
+        $('purchaseRemainingGroup').style.display = 'none';
+        updatePurchasePreview();
+        openModal('purchaseModal');
+      }
+
+      function openEditPurchaseModal(purchaseId) {
+        const pur = state.purchases.find(p => p.id === purchaseId);
+        if (!pur) return;
+        $('purchaseModalTitle').textContent = 'แก้ไขรายการซื้อ / ล็อต FIFO';
+        $('purchaseSubmitBtn').textContent = 'บันทึกการแก้ไข';
+        $('purchaseId').value = pur.id;
+        $('purchaseBrandId').value = pur.brandId;
+        $('purchaseBrandDisplay').value = pur.brandName;
+        $('purchaseStore').value = pur.store || '';
+        $('purchaseDate').value = toLocalDateInput(new Date(pur.date));
+        $('purchasePrice').value = pur.pricePerPack;
+        $('purchasePacks').value = pur.packs;
+        $('purchasePerPack').value = pur.perPack || 20;
+        $('purchaseRemaining').value = pur.qtyRemaining;
+        $('purchaseNote').value = pur.note || '';
+        $('purchaseRemainingGroup').style.display = 'flex';
+        updatePurchasePreview();
+        openModal('purchaseModal');
+      }
+
+      function savePurchase(e) {
+        e.preventDefault();
+        const purId = $('purchaseId').value;
+        const brand = getBrand($('purchaseBrandId').value);
+        if (!brand) return;
+
+        const store = $('purchaseStore').value.trim();
+        const dateStr = $('purchaseDate').value;
+        const pricePerPack = Math.max(0, Number($('purchasePrice').value) || 0);
+        const packs = Math.max(0.1, Number($('purchasePacks').value) || 1);
+        const perPack = Math.max(1, parseInt($('purchasePerPack').value, 10) || 20);
+        const note = $('purchaseNote').value.trim();
+        const qtyTotal = Math.round(packs * perPack);
+        const totalPaid = Number((packs * pricePerPack).toFixed(2));
+        const now = new Date();
+        const dateIso = dateStr
+          ? combineLocalDateTime(dateStr, toLocalTimeInput(now)).toISOString()
+          : now.toISOString();
+
+        if (purId) {
+          const pur = state.purchases.find(p => p.id === purId);
+          if (!pur) return;
+          pur.store = store;
+          pur.date = dateIso;
+          pur.pricePerPack = pricePerPack;
+          pur.packs = packs;
+          pur.perPack = perPack;
+          pur.qtyTotal = qtyTotal;
+          pur.qtyRemaining = Math.max(0, Math.min(qtyTotal, parseInt($('purchaseRemaining').value, 10) || 0));
+          pur.totalPaid = totalPaid;
+          pur.note = note;
+          recomputeBrandFromLots(brand);
+          saveLocal();
+          closeModal('purchaseModal');
+          renderAll();
+          showToast(`อัปเดตรายการซื้อ "${brand.name}" แล้ว`, 'success');
+        } else {
+          // Ensure any legacy stock becomes an opening FIFO lot before adding this new lot
+          ensureOpeningLotForBrand(brand, new Date(dateIso).getTime());
+          state.purchases.push({
+            id: uid('pur'),
+            date: dateIso,
+            brandId: brand.id,
+            brandName: brand.name,
+            store,
+            packs,
+            perPack,
+            qtyTotal,
+            qtyRemaining: qtyTotal,
+            pricePerPack,
+            totalPaid,
+            note
+          });
+          recomputeBrandFromLots(brand);
+          saveLocal();
+          closeModal('purchaseModal');
+          renderAll();
+          showToast(`บันทึกซื้อ "${brand.name}" ${packs} ซอง (${formatMoney(totalPaid)}) แล้ว`, 'success');
+        }
+      }
+
+      function deletePurchase(purchaseId) {
+        const idx = state.purchases.findIndex(p => p.id === purchaseId);
+        if (idx === -1) return;
+        const pur = state.purchases[idx];
+        if (!window.confirm(`ลบรายการซื้อ "${pur.brandName}" (${pur.store || 'ไม่ระบุร้าน'} · ${formatMoney(pur.pricePerPack)}/ซอง) หรือไม่?`)) return;
+        state.purchases.splice(idx, 1);
+        const brand = getBrand(pur.brandId);
+        if (brand) {
+          const remainingLots = getBrandLotsAsc(brand.id);
+          if (remainingLots.length > 0) {
+            recomputeBrandFromLots(brand);
+          } else {
+            brand.totalOwned = Math.max(0, (Number(brand.totalOwned) || 0) - (Number(pur.qtyTotal) || 0));
+            brand.remaining = Math.max(0, (Number(brand.remaining) || 0) - (Number(pur.qtyRemaining) || 0));
+          }
+        }
         saveLocal();
         renderAll();
-        showToast(`เติม "${brand.name}" +${add} มวน เรียบร้อย`, 'success');
+        showToast('ลบรายการซื้อเรียบร้อยแล้ว', 'info');
       }
 
       function openEditBrand(brandId) {
@@ -2561,9 +3194,12 @@
         brand.remaining = Math.max(0, parseInt($('editBrandRemaining').value, 10) || 0);
         brand.color = editBrandColor;
 
-        // Keep log display name synced
+        // Keep log & purchase display name synced
         state.logs.forEach(l => {
           if (l.brandId === brand.id) l.brandName = brand.name;
+        });
+        state.purchases.forEach(p => {
+          if (p.brandId === brand.id) p.brandName = brand.name;
         });
 
         saveLocal();
@@ -2620,12 +3256,50 @@
         showToast('ส่งออกไฟล์ CSV เรียบร้อย', 'success');
       }
 
+      function exportPurchasesCSV() {
+        const fBrand = $('filterPurchaseBrand').value;
+        const rows = [...state.purchases]
+          .filter(p => !fBrand || p.brandId === fBrand)
+          .sort((a, b) => new Date(b.date) - new Date(a.date));
+        if (rows.length === 0) {
+          showToast('ไม่มีประวัติการซื้อสำหรับส่งออก', 'warn');
+          return;
+        }
+        const header = ['id', 'วันที่ซื้อ', 'ยี่ห้อ', 'ร้าน', 'จำนวน(ซอง)', 'มวนต่อซอง', 'รวม(มวน)', 'คงเหลือ(มวน)', 'ราคา/ซอง(บาท)', 'จ่ายรวม(บาท)', 'หมายเหตุ'];
+        const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const lines = [header.map(esc).join(',')];
+        rows.forEach(p => {
+          lines.push([
+            p.id,
+            toLocalDateInput(new Date(p.date)),
+            p.brandName,
+            p.store || '',
+            p.packs,
+            p.perPack,
+            p.qtyTotal,
+            p.qtyRemaining,
+            Number(p.pricePerPack).toFixed(2),
+            Number(p.totalPaid).toFixed(2),
+            p.note || ''
+          ].map(esc).join(','));
+        });
+        const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `smokelog_purchases_${toLocalDateInput(new Date())}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('ส่งออก CSV ประวัติการซื้อเรียบร้อย', 'success');
+      }
+
       function exportJSON() {
         const payload = {
           app: 'SmokeLog',
           exportedAt: new Date().toISOString(),
           brands: state.brands,
-          logs: state.logs
+          logs: state.logs,
+          purchases: state.purchases
         };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -2648,6 +3322,7 @@
             if (!window.confirm(`นำเข้าข้อมูล ${parsed.brands.length} ยี่ห้อ และ ${parsed.logs.length} บันทึก แทนที่ข้อมูลปัจจุบันหรือไม่?`)) return;
             state.brands = parsed.brands;
             state.logs = parsed.logs;
+            state.purchases = Array.isArray(parsed.purchases) ? parsed.purchases : [];
             selectedBrandId = state.brands[0]?.id || '';
             saveLocal();
             renderAll();
@@ -2665,8 +3340,14 @@
           if (!window.confirm('ต้องการแทนที่ข้อมูลปัจจุบันด้วยข้อมูลตัวอย่าง 7 วันเพื่อดูกราฟหรือไม่?')) return;
         }
         const now = new Date();
-        const b1 = { id: uid('br'), name: 'Marlboro Gold', pricePerPack: 145, perPack: 20, totalOwned: 60, remaining: 24, color: '#0f766e' };
-        const b2 = { id: uid('br'), name: 'L&M Red', pricePerPack: 105, perPack: 20, totalOwned: 40, remaining: 18, color: '#dc2626' };
+        const b1 = { id: uid('br'), name: 'Marlboro Gold', pricePerPack: 145, perPack: 20, totalOwned: 40, remaining: 24, color: '#0f766e' };
+        const b2 = { id: uid('br'), name: 'L&M Red', pricePerPack: 105, perPack: 20, totalOwned: 40, remaining: 28, color: '#dc2626' };
+        const purchases = [
+          { id: uid('pur'), date: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 9, 0).toISOString(), brandId: b1.id, brandName: b1.name, store: 'ร้านชำหน้าปากซอย', packs: 1, perPack: 20, qtyTotal: 20, qtyRemaining: 4, pricePerPack: 140, totalPaid: 140, note: 'ถูกกว่าร้านสะดวกซื้อ 5 บาท' },
+          { id: uid('pur'), date: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2, 18, 30).toISOString(), brandId: b1.id, brandName: b1.name, store: '7-Eleven', packs: 1, perPack: 20, qtyTotal: 20, qtyRemaining: 20, pricePerPack: 145, totalPaid: 145, note: 'ราคามาตรฐาน' },
+          { id: uid('pur'), date: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 5, 11, 15).toISOString(), brandId: b2.id, brandName: b2.name, store: '7-Eleven', packs: 1, perPack: 20, qtyTotal: 20, qtyRemaining: 8, pricePerPack: 105, totalPaid: 105, note: '' },
+          { id: uid('pur'), date: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 20, 0).toISOString(), brandId: b2.id, brandName: b2.name, store: 'ร้านกลางซอย', packs: 1, perPack: 20, qtyTotal: 20, qtyRemaining: 20, pricePerPack: 108, totalPaid: 108, note: 'ซื้อดึก' }
+        ];
         const sampleHours = [8, 10, 12, 15, 18, 20, 22];
         const sampleNotes = ['กาแฟเช้า', 'พักเบรก', 'หลังอาหารกลางวัน', 'บ่ายง่วง', 'เลิกงาน', 'หลังมื้อเย็น', 'ก่อนนอน'];
         const logs = [];
@@ -2693,6 +3374,9 @@
 
         state.brands = [b1, b2];
         state.logs = logs;
+        state.purchases = purchases;
+        recomputeBrandFromLots(b1);
+        recomputeBrandFromLots(b2);
         selectedBrandId = b1.id;
         saveLocal();
         renderAll();
@@ -2704,6 +3388,7 @@
         if (!window.confirm('ยืนยันล้างข้อมูลยี่ห้อและประวัติทั้งหมดในเครื่องนี้?')) return;
         state.brands = [];
         state.logs = [];
+        state.purchases = [];
         selectedBrandId = '';
         saveLocal();
         renderAll();
@@ -2742,6 +3427,12 @@
         $('brandForm').addEventListener('submit', addBrand);
         $('editBrandForm').addEventListener('submit', saveEditBrand);
         $('editLogForm').addEventListener('submit', saveEditLog);
+        $('purchaseForm').addEventListener('submit', savePurchase);
+        ['purchasePrice', 'purchasePacks', 'purchasePerPack'].forEach(id => {
+          $(id).addEventListener('input', updatePurchasePreview);
+        });
+        $('filterPurchaseBrand').addEventListener('change', renderPurchases);
+        $('exportPurchasesCsvBtn').addEventListener('click', exportPurchasesCSV);
 
         // History filters
         $('filterDate').addEventListener('change', renderHistory);

@@ -1,21 +1,19 @@
 /**
- * SmokeLog Google Apps Script Backend
- * วิธีติดตั้ง:
- * 1. เปิด Google Sheet "SmokeLog Database"
- * 2. เมนู Extensions (ส่วนขยาย) -> Apps Script
- * 3. ลบโค้ดเดิมออกแล้ววางโค้ดนี้ลงไปทั้งหมด จากนั้นกด Save
- * 4. กด Deploy -> New deployment -> เลือกประเภท Web app
- *    - Execute as: Me
- *    - Who has access: Anyone
- * 5. คัดลอก Web App URL (https://script.google.com/macros/s/.../exec)
- * 6. นำ URL ไปวางในปุ่มตั้งค่า (Settings) บนหน้าเว็บ SmokeLog บน GitHub Pages
+ * SmokeLog Google Apps Script Backend (รองรับล็อตการซื้อ / FIFO)
+ * วิธีติดตั้ง / อัปเดต:
+ * 1. เปิด Google Sheet "SmokeLog Database" -> Extensions -> Apps Script
+ * 2. วางโค้ดนี้แทนที่ทั้งหมดใน รหัส.gs แล้วกด Save
+ * 3. Deploy -> Manage deployments -> Edit (รูปดินสอ) -> Version: New version -> Deploy
+ *    (ใช้ Web App URL เดิมได้ทันที ไม่ต้องเปลี่ยน URL ในเว็บ)
  */
 
 const SHEET_BRANDS = 'Brands';
 const SHEET_LOGS = 'Logs';
+const SHEET_PURCHASES = 'Purchases';
 
 const BRAND_HEADERS = ['id', 'name', 'pricePerPack', 'perPack', 'totalOwned', 'remaining', 'color'];
 const LOG_HEADERS = ['id', 'timestamp', 'brandId', 'brandName', 'qty', 'cost', 'note'];
+const PURCHASE_HEADERS = ['id', 'date', 'brandId', 'brandName', 'store', 'packs', 'perPack', 'qtyTotal', 'qtyRemaining', 'pricePerPack', 'totalPaid', 'note'];
 
 function getOrCreateSheet(ss, name, headers) {
   let sheet = ss.getSheetByName(name);
@@ -54,6 +52,7 @@ function doGet(e) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const brandsSheet = getOrCreateSheet(ss, SHEET_BRANDS, BRAND_HEADERS);
     const logsSheet = getOrCreateSheet(ss, SHEET_LOGS, LOG_HEADERS);
+    const purchasesSheet = getOrCreateSheet(ss, SHEET_PURCHASES, PURCHASE_HEADERS);
 
     const brands = sheetToObjects(brandsSheet, BRAND_HEADERS).map(b => ({
       id: String(b.id),
@@ -75,7 +74,22 @@ function doGet(e) {
       note: String(l.note || '')
     }));
 
-    return jsonResponse({ ok: true, brands, logs });
+    const purchases = sheetToObjects(purchasesSheet, PURCHASE_HEADERS).map(p => ({
+      id: String(p.id),
+      date: p.date instanceof Date ? p.date.toISOString() : String(p.date),
+      brandId: String(p.brandId),
+      brandName: String(p.brandName),
+      store: String(p.store || ''),
+      packs: Number(p.packs) || 0,
+      perPack: Number(p.perPack) || 20,
+      qtyTotal: Number(p.qtyTotal) || 0,
+      qtyRemaining: Number(p.qtyRemaining) || 0,
+      pricePerPack: Number(p.pricePerPack) || 0,
+      totalPaid: Number(p.totalPaid) || 0,
+      note: String(p.note || '')
+    }));
+
+    return jsonResponse({ ok: true, brands, logs, purchases });
   } catch (err) {
     return jsonResponse({ ok: false, error: err.message });
   }
@@ -92,6 +106,7 @@ function doPost(e) {
 
     const brandsSheet = getOrCreateSheet(ss, SHEET_BRANDS, BRAND_HEADERS);
     const logsSheet = getOrCreateSheet(ss, SHEET_LOGS, LOG_HEADERS);
+    const purchasesSheet = getOrCreateSheet(ss, SHEET_PURCHASES, PURCHASE_HEADERS);
 
     if (data.action === 'syncAll') {
       const brands = Array.isArray(data.brands) ? data.brands : [];
@@ -117,7 +132,30 @@ function doPost(e) {
         logsSheet.getRange(2, 1, lRows.length, LOG_HEADERS.length).setValues(lRows);
       }
 
-      return jsonResponse({ ok: true, brandsCount: brands.length, logsCount: logs.length });
+      let purchasesCount = 0;
+      if (Array.isArray(data.purchases)) {
+        const purchases = data.purchases;
+        purchasesCount = purchases.length;
+        purchasesSheet.clearContents();
+        purchasesSheet.appendRow(PURCHASE_HEADERS);
+        if (purchases.length > 0) {
+          const pRows = purchases.map(p => [
+            p.id, p.date, p.brandId, p.brandName, p.store || '',
+            Number(p.packs) || 0, Number(p.perPack) || 20,
+            Number(p.qtyTotal) || 0, Number(p.qtyRemaining) || 0,
+            Number(p.pricePerPack) || 0, Number(p.totalPaid) || 0,
+            p.note || ''
+          ]);
+          purchasesSheet.getRange(2, 1, pRows.length, PURCHASE_HEADERS.length).setValues(pRows);
+        }
+      }
+
+      return jsonResponse({
+        ok: true,
+        brandsCount: brands.length,
+        logsCount: logs.length,
+        purchasesCount
+      });
     }
 
     return jsonResponse({ ok: false, error: 'Unknown action' });
