@@ -5,16 +5,10 @@
 ## ลิงก์สำคัญ
 - **เว็บออนไลน์ (GitHub Pages):** https://sopoltawit52-commits.github.io/smokelog/
 - **ฐานข้อมูล Google Sheets:** https://docs.google.com/spreadsheets/d/1uXJ25B1J0ghch5AZ5P0B-iBUZLnZ2fJC7OkdAz9hrIE/edit
+- **Apps Script Web App URL (เชื่อมต่อไว้ใน `index.html` แล้ว):** `https://script.google.com/macros/s/AKfycbxITTAbCvtO02Mhg0vGY6QclLJte5LwE8S1afYEDzzRkSEuvFWZb3dMZQRLXaIbLLyO/exec`
 
-## วิธีเชื่อมต่อ Google Sheets (ทำครั้งเดียว)
-1. เปิด **SmokeLog Database** → เมนู **Extensions (ส่วนขยาย)** → **Apps Script**
-2. ลบโค้ดเดิมออกทั้งหมด แล้วคัดลอกโค้ดจากไฟล์ [`Code.gs`](./Code.gs) ไปวางและกด **Save**
-3. กด **Deploy** → **New deployment** → เลือกประเภท **Web app**
-   - Execute as: **Me**
-   - Who has access: **Anyone**
-4. ยืนยันสิทธิ์แล้วคัดลอก **Web App URL** (`https://script.google.com/macros/s/.../exec`)
-5. เปิดหน้าเว็บ SmokeLog กดปุ่ม **ตั้งค่า (⚙️)** มุมขวาบน วาง Web App URL แล้วกด **บันทึก URL**
-6. กด **ดึงจากชีท** (หากมีข้อมูลเดิมในชีท) หรือเริ่มบันทึกได้ทันที ระบบจะซิงค์ข้อมูลขึ้น Google Sheets ให้อัตโนมัติ
+## การเชื่อมต่อ Google Sheets
+ระบบเชื่อมต่อกับ **SmokeLog Database** เรียบร้อยแล้ว เปิดหน้าเว็บแล้วจะดึงข้อมูลล่าสุดจากชีทและซิงค์อัตโนมัติทุกครั้งที่มีการบันทึก/แก้ไข/ลบ (หากต้องการเปลี่ยน URL ในอนาคต สามารถแก้ไขได้ในปุ่ม **ตั้งค่า (⚙️)** มุมขวาบน)
 
 ## ฟีเจอร์หลัก
 - บันทึก **วันที่และเวลาจริง (`HH:mm`)** พร้อมปุ่ม **เวลาตอนนี้** และนาฬิกาสด

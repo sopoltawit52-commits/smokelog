@@ -1642,6 +1642,7 @@
 
       const STORAGE_KEY = 'smokelog_data_v1';
       const SETTINGS_KEY = 'smokelog_settings_v1';
+      const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxITTAbCvtO02Mhg0vGY6QclLJte5LwE8S1afYEDzzRkSEuvFWZb3dMZQRLXaIbLLyO/exec';
       const COLORS = ['#0f766e', '#2563eb', '#dc2626', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#334155'];
 
       let state = {
@@ -1650,7 +1651,7 @@
       };
 
       let settings = {
-        gasUrl: '',
+        gasUrl: DEFAULT_GAS_URL,
         autoSync: true,
         lastSyncAt: ''
       };
@@ -1763,7 +1764,7 @@
           if (rawS) {
             const ps = JSON.parse(rawS);
             settings = {
-              gasUrl: String(ps.gasUrl || ''),
+              gasUrl: ps.gasUrl !== undefined ? String(ps.gasUrl) : DEFAULT_GAS_URL,
               autoSync: ps.autoSync !== false,
               lastSyncAt: String(ps.lastSyncAt || '')
             };
@@ -1844,9 +1845,9 @@
         }
       }
 
-      async function pullFromSheet() {
+      async function pullFromSheet(silent = false) {
         if (!settings.gasUrl) {
-          showToast('กรุณากรอกและบันทึก Web App URL ก่อนครับ', 'warn');
+          if (!silent) showToast('กรุณากรอกและบันทึก Web App URL ก่อนครับ', 'warn');
           return;
         }
         setSyncPill('syncing', 'กำลังดึงข้อมูล...');
@@ -1865,11 +1866,11 @@
           saveLocal({ triggerSync: false });
           saveSettings();
           renderAll();
-          showToast(`ดึงข้อมูลสำเร็จ (${state.brands.length} ยี่ห้อ, ${state.logs.length} บันทึก)`, 'success');
+          if (!silent) showToast(`ดึงข้อมูลสำเร็จ (${state.brands.length} ยี่ห้อ, ${state.logs.length} บันทึก)`, 'success');
         } catch (err) {
           console.error(err);
           setSyncPill('error', 'ดึงข้อมูลไม่สำเร็จ');
-          showToast(`ดึงข้อมูลไม่สำเร็จ: ${err.message}`, 'error');
+          if (!silent) showToast(`ดึงข้อมูลไม่สำเร็จ: ${err.message}`, 'error');
         }
       }
 
@@ -2794,7 +2795,7 @@
           settings.autoSync = $('autoSyncCheck').checked;
           saveSettings();
         });
-        $('pullFromSheetBtn').addEventListener('click', pullFromSheet);
+        $('pullFromSheetBtn').addEventListener('click', () => pullFromSheet(false));
         $('pushToSheetBtn').addEventListener('click', () => pushToSheet(false));
 
         $('exportJsonBtn').addEventListener('click', exportJSON);
@@ -2829,6 +2830,9 @@
       bindEvents();
       renderAll();
       setInterval(updateLiveClock, 1000);
+      if (settings.gasUrl) {
+        pullFromSheet(true);
+      }
     })();
   </script>
 </body>
